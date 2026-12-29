@@ -82,9 +82,10 @@ The planned next step is an Extension Proposal issue in
 `a2aproject/A2A`, requesting community review and a maintainer sponsor for an
 `experimental-ext-zk-a2a` repository under the A2A organization.
 
-## Author
+## Authors
 
-Reza Ramezan
+- Reza Ramezan
+- Mostafa Darabi
 
 ## License
 
