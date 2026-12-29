@@ -31,7 +31,7 @@ npm run build:circuit   # compile the credential-v2 circuit
 npm run setup:dev       # development keys only, not a production ceremony
 npm run vectors         # write the test vectors
 npm run prove           # make one proof and verify it
-npm test                # 9 tests, including negative cases
+npm test                # 17 tests, including negative cases
 npm run bench           # time to prove and to verify
 ```
 
@@ -48,10 +48,19 @@ On an Apple M4 Pro laptop (Node.js 22, snarkjs 0.7.3, Groth16 on BN254), Decembe
 | Proof generation | about 360–380 ms |
 | Proof verification | about 6–7 ms |
 | Proof size | about 720 bytes as JSON |
-| Tests | 9 of 9 pass |
+| Tests | 17 of 17 pass |
 
 The tests include the cases that must fail: a skill the credential does not
 cover, a skill index out of range, and Merkle path selectors that are not 0 or 1.
+They also cover malformed proofs, non-canonical public signals, a proof point
+outside the prime-order subgroup, and too many attempts on one challenge.
+
+### What the verifier does not do yet
+
+`CredentialVerifier` takes a plain list of trusted roots. It does not check the
+signed root statements, epochs, or freshness rules in section 9 of the spec.
+A revoked credential is rejected only if the caller removes old roots and
+passes a current one.
 
 ## How it works
 
