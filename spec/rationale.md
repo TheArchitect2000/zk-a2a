@@ -1,6 +1,6 @@
 # zk-A2A Design Notes
 
-**Companion to:** `zk-a2a-v1.md` (zk-A2A: Zero-Knowledge Credential Presentation for the Agent2Agent Protocol)
+**Companion to:** [`spec.md`](spec.md) (zk-A2A: Zero-Knowledge Credential Presentation for the Agent2Agent Protocol)
 **Status:** Non-normative. Nothing here is a requirement.
 **Author:** Gholamreza Ramezan
 **License:** Apache License 2.0
@@ -29,14 +29,14 @@ The specification says what an implementation does. This document says why, and 
 
 Nothing here is normative. There are no BCP 14 keywords in this document except where it quotes the requirement level the specification assigns to something, and those are marked as quotations. Where this document and the specification appear to disagree, the specification is correct and this document is stale.
 
-Three companion files exist alongside it:
+The two documents are:
 
 | File | Contents |
 |---|---|
-| `zk-a2a-v1.md` | The profile. Requirements, schemas, flows, failure registry, conformance. |
-| `zk-a2a-design-notes.md` | This document. Rationale, threat analysis, alternatives, measurements. |
-| `OPEN-ISSUES.md` | What the draft does not settle, with the four items most likely to change a deployment's decision listed first. |
-| `REVIEW-NOTES.md` | Drafting provenance: the six independently written sections, where they disagreed, and how each disagreement was resolved. Of interest to the authors and to anyone who wants to reopen a decision rather than rediscover it. |
+| [`spec.md`](spec.md) | The profile. Requirements, schemas, flows, failure registry, conformance. |
+| `rationale.md` | This document. Rationale, threat analysis, alternatives, measurements. |
+
+What the draft does not settle is listed in §13 of the specification.
 
 Reading order for a reviewer with limited time: §1.2 of this document, then §4. Section 4 is the part of the analysis that most changes what a deployment should conclude, and it is a negative result.
 
@@ -48,7 +48,7 @@ Three facts bound the value of this work. They belong at the front rather than i
 
 **A2A already has a credential-presentation extension.** `a2aproject/experimental-ext-oid4vp-auth` specifies in-task authorization using OpenID for Verifiable Presentations, at URI `https://github.com/a2aproject/experimental-ext-oid4vp-auth/tree/main/v1`. It uses `TASK_STATE_AUTH_REQUIRED` for the round trip and carries its data in the message's `metadata` map keyed by the extension URI. zk-A2A follows both conventions rather than inventing alternatives. That extension is the general-purpose credential-presentation extension for A2A and the appropriate default. zk-A2A is narrower: it is for the case where the verifier's requirement is a predicate rather than a disclosure, and where issuer hiding and cross-verifier unlinkability are actual requirements. zk-A2A does not replace it or deprecate it, and a deployment needing both can declare both and select per skill.
 
-**BBS is faster than Groth16 and needs no ceremony.** For plain unlinkable attribute presentation, BBS proof generation is on the order of 1–2 ms against roughly 200 ms for the reference Groth16 circuit, and it requires no trusted setup, which removes every deployment obligation in §6.3 below. Choosing Groth16 for a workload BBS covers costs roughly two orders of magnitude in prover time and adds a per-circuit ceremony for no gain. Groth16 is justified in this profile only where the statement is a predicate over committed state — accumulator membership against a root that changes as credentials are revoked, a nullifier derived inside the statement from a secret the verifier never sees, and bitmap indexing that reveals one bit while hiding the rest — jointly, in one proof. Predicates of that shape require additional machinery on top of a signature scheme.
+**BBS is faster than Groth16 and needs no ceremony.** For plain unlinkable attribute presentation, BBS proof generation is on the order of 1–2 ms against roughly 200 ms for the reference Groth16 circuit once warm, and it requires no trusted setup, which removes every deployment obligation in §6.3 below. Choosing Groth16 for a workload BBS covers costs roughly two orders of magnitude in prover time and adds a per-circuit ceremony for no gain. Groth16 is justified in this profile only where the statement is a predicate over committed state — accumulator membership against a root that changes as credentials are revoked, a nullifier derived inside the statement from a secret the verifier never sees, and bitmap indexing that reveals one bit while hiding the rest — jointly, in one proof. Predicates of that shape require additional machinery on top of a signature scheme.
 
 ### 1.3 The interaction being addressed
 
@@ -103,7 +103,7 @@ The costs are real and a deployment should price them:
 - **The nullifier is a pseudonym within its scope.**
 - **Challenge state is per-session server state.** An unauthenticated party can force challenge minting, which is a memory cost and a denial-of-service surface. Rate-limiting challenge issuance per source means retaining transport identifiers for a window, which is in tension with the minimization the same section asks for.
 - **A canonical `verifier_id` has to be configured.** A verifier reachable under several names that does not settle on one produces prover-side aborts that look like outages.
-- **Proving cost is paid by the client, per verifier.** At the reference ~200 ms, a client shopping 50 providers spends about 10 seconds of proving, parallelizable across providers.
+- **Proving cost is paid by the client, per verifier.** At the reference ~200 ms, a client shopping 50 providers spends about 10 seconds of proving. One proof already uses several cores, so proofs on the same machine compete for them.
 
 Binding does not by itself deliver the relay defense. The prover has to compare the challenge's `verifierId` against the card it fetched and against the transport-authenticated peer. Without that comparison, a verifier that relays its own live challenge to a victim prover and forwards the resulting proof onward succeeds, because the proof is bound to *a* verifier but the prover never established whose. The binding is to a *name*, and the strength of the binding is the strength of the transport authentication behind that name. On a custom binding without comparable peer authentication, the prover's check degrades to a consistency check between two values the same party supplied.
 
@@ -211,7 +211,7 @@ One value serving as both the nullifier scope and the anti-replay challenge forc
 
 Hence two public inputs: `sessionScope`, coarse, defining the nullifier's uniqueness domain; and `requestBinding`, per-presentation, carrying freshness and binding the proof to the specific request it authorizes. Replay defense rests on the single-use challenge and `requestBinding`, never on nullifier uniqueness; rate limiting keys on the nullifier, never on `requestBinding`.
 
-The cost of the separation is one additional public input, one additional verifier-side recomputation per presentation, and a circuit change. The reference implementation as measured conflates the two: it has one binding input (`sessionNonce`) and its verifier treats a repeated nullifier as a replay. That is the largest gap between the specification and the code.
+The cost of the separation is one additional public input, one additional verifier-side recomputation per presentation, and a circuit change. The reference implementation keeps them separate: the circuit takes `sessionScope` and `requestBinding` as two inputs, the verifier recomputes both, and the single-use challenge stops replay. The verifier does not treat a repeated nullifier as a replay. It returns the nullifier, and any counting is left to the caller.
 
 ### 3.3 The three candidate scopes
 
@@ -293,7 +293,7 @@ What nullifiers do not give, under any of these constructions, is Sybil resistan
 
 A retained nullifier is a value that anyone who *later* learns a credential secret can recompute and match against, since `verifier_id`, the scope value, and the epoch parameters are all public. A nullifier log is therefore a retroactive-deanonymization oracle conditioned on a future compromise, and it is discoverable, subpoenable, and breachable. Equality is the entire signal a nullifier carries, so anywhere two of them can be compared is a place where linkage happens — which is why nullifiers stay out of artifacts, message parts, error objects, and general application logs, and why they expire with their scope. The accepted cost is that the store cannot be used for cross-scope abuse analytics.
 
-Two operational notes. Duplicate detection and counting are atomic per key, and the store is consistent across all verifier replicas that can terminate the same session. A verifier distributed across replicas without a linearizable store enforces its limits per replica rather than globally, multiplying the effective limit by the replica count, and detects repetition only when a retry happens to land on the same process. This is a common and silent failure; the reference implementation's in-process store is unsuitable for deployment and is documented as such. And loss of the nullifier store resets every counter derived from it, after which the holders whose budgets were consumed become indistinguishable from new ones. Where challenge records live in the same store, the loss is self-limiting in one respect — every presentation binds to a challenge the verifier issued, so after such a loss the verifier rejects presentations bound to challenges it can no longer find. Where challenge records are held separately and survive, that mitigation does not apply, which is an argument for colocating the two.
+Two operational notes. Duplicate detection and counting are atomic per key, and the store is consistent across all verifier replicas that can terminate the same session. A verifier distributed across replicas without a linearizable store enforces its limits per replica rather than globally, multiplying the effective limit by the replica count, and detects repetition only when a retry happens to land on the same process. This is a common and silent failure; the reference implementation keeps challenges in process memory and has no nullifier store, so it is not suitable for deployment as it is. And loss of the nullifier store resets every counter derived from it, after which the holders whose budgets were consumed become indistinguishable from new ones. Where challenge records live in the same store, the loss is self-limiting in one respect — every presentation binds to a challenge the verifier issued, so after such a loss the verifier rejects presentations bound to challenges it can no longer find. Where challenge records are held separately and survive, that mitigation does not apply, which is an argument for colocating the two.
 
 ---
 
@@ -474,7 +474,7 @@ A profile variant proving a disjunction — the bit is set for some index in a v
 
 ### 5.2 Timing
 
-Proving costs approximately 200 ms for the reference credential circuit. `sessionScope` and `requestBinding` are public inputs derived from verifier-chosen values, so the dependent work cannot be precomputed: the proving time sits in the critical path after the challenge arrives.
+Proving costs approximately 200 ms for the reference credential circuit once warm, and about twice that for the first proof in a new process. `sessionScope` and `requestBinding` are public inputs derived from verifier-chosen values, so the dependent work cannot be precomputed: the proving time sits in the critical path after the challenge arrives.
 
 Timing is not the channel that reveals a caller is a zk-A2A client — the caller already discloses that by listing the URI in the request header. What timing gives is correlation: a roughly constant, distinctive proving delay lets colluding verifiers match one caller's sessions to each other, and lets a single verifier distinguish a proving caller from a caching or replaying one. Under any nullifier scoping coarser than per-context, and epoch scoping in particular, timing becomes the dominant linkage channel rather than a residual one.
 
@@ -552,7 +552,7 @@ The failure mode worth naming once more: a deployment that scopes nullifiers to 
 
 Two properties.
 
-**Constant-size proofs with sub-10 ms verification.** Verification is what sits on the request path at agent fan-out. At the measured 6.4 ms median in-process, a single core sustains roughly 150 verifications per second. That is the number that decides whether any of this is deployable on the server side.
+**Constant-size proofs with sub-10 ms verification.** Verification is what sits on the request path at agent fan-out. The measured median is 6.0 ms in-process. snarkjs spreads that work over several cores and uses about 17 ms of CPU time, so one core sustains roughly 60 verifications per second. That is the number that decides whether any of this is deployable on the server side.
 
 **One statement over committed state.** The credential relation is
 
@@ -569,7 +569,7 @@ Accumulator membership against a root that changes as credentials are revoked, a
 
 BBS signatures (IETF CFRG `draft-irtf-cfrg-bbs-signatures`; W3C Data Integrity BBS Cryptosuites) provide multi-message signatures with selective disclosure and unlinkable proofs derived from a single signature.
 
-**BBS proof generation is on the order of 1–2 ms, against 200 ms for the reference Groth16 circuit — roughly two orders of magnitude — and it requires no trusted setup.** In a discovery phase querying many providers, that is the difference between a negligible prover cost and a visible one, and the absent ceremony removes the largest single barrier to a credible production deployment. The two timing figures come from different implementations and hardware and are indicative rather than a controlled comparison.
+**BBS proof generation is on the order of 1–2 ms, against about 200 ms for the reference Groth16 circuit once warm — roughly two orders of magnitude — and it requires no trusted setup.** In a discovery phase querying many providers, that is the difference between a negligible prover cost and a visible one, and the absent ceremony removes the largest single barrier to a credible production deployment. The two timing figures come from different implementations and hardware and are indicative rather than a controlled comparison.
 
 Where the required statement is selective disclosure or a simple predicate over signed attributes — "my credential carries a scope that includes capability *C*" — BBS is the recommended profile. Running Groth16 for a workload BBS covers costs the prover time and adds a ceremony for no gain.
 
@@ -648,7 +648,7 @@ The three arrangements in this profile and their honest trade:
 
 Mode C's integrity floor is the least trustworthy member. Any member can issue a credential in its own tree with any scope bitmap, and under issuer hiding the verifier cannot tell which member did. Admitting an issuer to the set grants it the ability to authorize any skill the set covers, indistinguishably. That is the price of hiding the issuer, and it makes membership a policy decision rather than a configuration detail.
 
-Cost in the circuit: one extra Merkle path. Each level is one Poseidon(2) compression, on the order of 240 R1CS constraints in circomlib, so a depth-4 trust-set level (16 members) adds roughly 1,000 constraints to the reference circuit's 5,597, with proving time expected to scale in proportion. That figure is arithmetic, not a measurement of a compiled Mode C circuit.
+Cost in the circuit: one extra Merkle path. Each level is one Poseidon(2) compression, on the order of 240 R1CS constraints in circomlib, so a depth-4 trust-set level (16 members) adds roughly 1,000 constraints to the reference circuit's 5,837, with proving time expected to scale in proportion. That figure is arithmetic, not a measurement of a compiled Mode C circuit.
 
 Operationally, Mode C has three costs worth stating. Freshness is the minimum over members, so one lagging member degrades the whole set and a set's availability is worse than any individual member's. The trust-set root has to be recomputed whenever any member republishes, and every recomputation invalidates every holder's second-level path — without coordination that is *N* recomputations per interval for *N* members, which the aligned-epoch schedule collapses to one at the cost of requiring loosely synchronized clocks. And eviction of a lagging member is coarse: it cuts off an entire issuer's population at once including holders who did nothing wrong, it is publicly observable, it shrinks the candidate set for everyone remaining, and it is the mechanism by which a set operator can censor a member — which is why membership is published in the clear, so the censorship is at least visible. Eviction also only takes effect when verifiers update the member list in their own card params, so a set operator that does not control those cards can publish an eviction but cannot enforce it.
 
@@ -681,7 +681,7 @@ The two compose rather than compete: a deployment can accept `PrivateToken` for 
 | Identifier disclosed to verifier | stable index | scope-bound nullifier; no stable index |
 | Linkage by colluding verifiers | yes, by index | not through any value carried in the presentation; still possible through nullifier scope, timing, network identifiers, and the enumerable population |
 | Holder-side state | none | Merkle path, refreshed per epoch |
-| Holder-side cost per presentation | negligible | ~200 ms proving (Groth16 reference profile) |
+| Holder-side cost per presentation | negligible | ~200 ms proving once warm (Groth16 reference profile) |
 | Artifact size | compressed bitstring; 131,072 entries ≈ 16 KB uncompressed at 1 bit/entry | 32-byte root; delta feed proportional to churn |
 | Status granularity | multi-state via `bits` ∈ {1,2,4,8} | binary |
 | Trusted setup | none | per-circuit ceremony under Groth16 |
@@ -781,7 +781,7 @@ Task scoping and epoch scoping, both analyzed in §3.3, both rejected as the def
 
 ### 8.5 Statements
 
-**A `#capability` statement (advertised skills backed by an approved model and a committed tool manifest) and a `#policy` statement (task log satisfied the declared policy).** Both exist in the reference implementation as compiled, measured circuits. Neither is in this version of the profile. Server-side attestation — a statement a server makes about *itself* — is a non-goal for v1, and references to undefined statements were removed rather than promoted. This is the largest piece of the reference implementation that the specification deliberately does not cover.
+**A `#capability` statement (advertised skills backed by an approved model and a committed tool manifest) and a `#policy` statement (task log satisfied the declared policy).** Neither is in this version of the profile, and neither has a circuit in this repository. Server-side attestation — a statement a server makes about *itself* — is a non-goal for v1, and references to undefined statements were removed rather than promoted.
 
 **Multi-statement challenges.** Not taken in this version: a challenge solicits exactly one statement. A verifier requiring more obtains them through separate challenges, at one round trip per statement, and presentations obtained in the same task are linkable to each other by `task_id` regardless of nullifier scope. Whether a later version defines a conjunction, and how the nullifiers of statements presented together relate, is open.
 
@@ -802,42 +802,48 @@ Task scoping and epoch scoping, both analyzed in §3.3, both rejected as the def
 | | |
 |---|---|
 | Hardware | Apple M4 Pro, 14 cores, 26 GB |
-| Platform | darwin 24.5.0 |
+| Platform | darwin 27.2.0 |
 | Node | v22.22.3 |
 | snarkjs | 0.7.3 |
 | Proof system | Groth16 over BN254 |
-| Repetitions | 1 development sample after the conformance suite |
+| Repetitions | 5 first runs, each in a new process; 30 warm runs in one process |
+| Date | December 28, 2026 |
 
-The measurement harness is `scripts/benchmark.mjs`. It verifies the generated proof and prints JSON to standard output. The current number is a development sample, not a statistically useful benchmark; a release paper MUST report repeated warm measurements and raw output.
+`scripts/benchmark.mjs` makes one proof in a new process, verifies it, and prints JSON to standard output, so it reports the first-run figure. The warm figures come from repeating the same two calls in one process, leaving out the first. All of this is one laptop and one input, not a full benchmark.
 
 ### 9.2 Results
 
-| Circuit | Constraints | Public signals | Prove | Verify | Proof (JSON) | zkey |
-|---|---|---|---|---|---|---|
-| `credential-v2` | 5,837 | 6 | 428.45 ms | 7.18 ms | 726 B | 3.3 MB |
+| `credential-v2` | Prove | Verify |
+|---|---|---|
+| Warm, median of 30 | 193 ms | 6.0 ms |
+| Warm, range | 186–245 ms | 5.6–8.1 ms |
+| First run, range of 5 | 363–391 ms | 6.5–7.1 ms |
+| CPU time per call, warm | about 1.5 s | about 17 ms |
+
+The circuit has 5,837 constraints and 6 public signals. The proof is 720–726 bytes as JSON, and the zkey is 3.3 MB.
 
 The measured circuit is `CredentialV2(20, 64)`: depth 20 (capacity 1,048,576 leaves), `maxSkills` 64, and public signal vector `(nullifier, requestTag, issuerRoot, skillIndex, sessionScope, requestBinding)` — four public inputs and two public outputs.
 
 ### 9.3 Three caveats that matter more than the numbers
 
-**The 128-byte figure is the compressed proof, and the implementation does not emit it.** 128 bytes is the compressed Groth16 representation over BN254: `A` as a compressed G1 point (32 bytes), `B` as a compressed G2 point (64 bytes), `C` as a compressed G1 point (32 bytes). What the reference implementation actually emits is the toolchain's JSON proof object, measured at **726 bytes**. Both numbers are true and measure different encodings. Any citation of "128-byte proofs" is a claim about a future pinned compressed encoding, not this code.
+**The 128-byte figure is the compressed proof, and the implementation does not emit it.** 128 bytes is the compressed Groth16 representation over BN254: `A` as a compressed G1 point (32 bytes), `B` as a compressed G2 point (64 bytes), `C` as a compressed G1 point (32 bytes). What the reference implementation actually emits is the toolchain's JSON proof object, measured at **720–726 bytes**. Both numbers are true and measure different encodings. Any citation of "128-byte proofs" is a claim about a future pinned compressed encoding, not this code.
 
 At 128 bytes the size question is immaterial anyway. Carrying the proof in a `data` `Part` costs roughly a third in size for binary fields, since `google.protobuf.Value` has no bytes type, and buys identical wire semantics on the JSON and gRPC bindings.
 
-**These are in-process library calls, not process invocations.** Both `prove` and `verify` are timed around direct `snarkjs.groth16` calls inside a single Node process, after the zkey and wasm are already resolved from disk. A measurement taken by shelling out to the snarkjs CLI once per proof measures something else: Node startup plus loading a 3.3 MB proving key dominates, and the resulting figure is not a measure of the proof computation. Anyone reproducing these numbers should keep the prover warm; anyone reporting a much larger number should check whether they are measuring process startup.
+**These are in-process library calls, not process invocations.** Both `prove` and `verify` are timed around direct `snarkjs.groth16` calls inside a single Node process. The proving call reads the wasm and zkey from disk each time. A measurement taken by shelling out to the snarkjs CLI once per proof measures something else: Node startup plus loading a 3.3 MB proving key dominates, and the resulting figure is not a measure of the proof computation. Anyone reproducing these numbers should keep the prover warm; anyone reporting a much larger number should check whether they are measuring process startup.
 
 The measured circuit matches the six-signal statement in the specification. Its keys come from the checked-in single-contributor development setup and carry no production trust claim.
 
 ### 9.4 What the numbers imply for deployment
 
-**Verification appears affordable on the request path.** A 7.18 ms sample is roughly 139 verifications per second per core, but repeated measurements are required before using that figure for capacity planning.
+**Verification appears affordable on the request path.** One verification takes about 6 ms and about 17 ms of CPU time, which is roughly 60 verifications per second per core. Measure on the target hardware before using that figure for capacity planning.
 
-**Every additional public input is free by comparison.** One G1 scalar multiplication, negligible against 6.4 ms. There is no verification-cost argument against binding more values into the statement; the arguments against it are about what the values disclose.
+**Every additional public input is free by comparison.** One G1 scalar multiplication, negligible against 6 ms. There is no verification-cost argument against binding more values into the statement; the arguments against it are about what the values disclose.
 
-**The denial-of-service asymmetry runs against the prover, about thirtyfold.** A verifier spends 6.4 ms to make a prover spend 200 ms. That is a reason for provers to bound concurrent proving operations and to rate-limit the challenges they accept per verifier.
+**The denial-of-service asymmetry runs against the prover, about thirtyfold.** A verifier spends about 6 ms to make a prover spend about 200 ms. In CPU time the gap is wider, about 17 ms against 1.5 s. That is a reason for provers to bound concurrent proving operations and to rate-limit the challenges they accept per verifier.
 
-**The reverse surface is real too, and it is attacker-triggerable without authentication.** 150 verifications per second per core is cheap per call and meaningful in aggregate. Bounding the incoming part size before parsing, and checking the public-signal count against the declared layout *before* invoking the proof verifier, are what keep an unauthenticated party from spending a verifier's cores. Rate-limiting unauthenticated challenge issuance matters for the same reason, since each outstanding challenge costs nonce state.
+**The reverse surface is real too, and it is attacker-triggerable without authentication.** About 17 ms of CPU time is cheap per call and meaningful in aggregate. Bounding the incoming part size before parsing, and checking the public-signal count against the declared layout *before* invoking the proof verifier, are what keep an unauthenticated party from spending a verifier's cores. Rate-limiting unauthenticated challenge issuance matters for the same reason, since each outstanding challenge costs nonce state.
 
-**Proving cost is per-verifier and parallelizable.** A client shopping 50 providers spends about 10 seconds of proving in total, which parallelizes across providers. Under the BBS profile, where the statement reduces to selective disclosure, that cost falls by roughly two orders of magnitude.
+**Proving cost is per-verifier.** A client shopping 50 providers spends about 10 seconds of proving in total. One proof already uses several cores, so running them at the same time on one machine saves less than it seems. Under the BBS profile, where the statement reduces to selective disclosure, that cost falls by roughly two orders of magnitude.
 
 **The zkey is the operational artifact people forget.** 3.3 MB for the credential circuit, loaded once per prover process. It has to be distributed, pinned by digest against the verified ceremony transcript, and kept out of the request path.

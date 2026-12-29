@@ -4,11 +4,11 @@
 
 **Version** 1.0.0-draft · **URI** `https://w3id.org/zk-a2a/v1` · **Author** Gholamreza Ramezan · **License** Apache-2.0 · BCP 14 [RFC2119][RFC8174] keywords apply only in capitals.
 
-A profile: A2A bindings and defaults for constructions that already exist — anonymous credentials, accumulator revocation, scope-bound nullifiers, issuer hiding (§14). The contribution is the binding to A2A's object model and extension mechanics. Threat model and rejected alternatives: **[RATIONALE]**.
+A profile: A2A bindings and defaults for constructions that already exist — anonymous credentials, accumulator revocation, scope-bound nullifiers, issuer hiding (§14). The contribution is the binding to A2A's object model and extension mechanics. Threat model and rejected alternatives: [design notes](rationale.md).
 
 ## 1. What it does
 
-A client agent shows a server agent it has never met that it holds a valid, unrevoked credential whose scope covers the `AgentSkill` it invokes, without disclosing its identity, its credential, its issuer, or any scope bit beyond that skill. Presentations by one holder to one verifier are unlinkable across sessions and non-replayable within one.
+A client agent shows a server agent it has never met that it holds a valid, unrevoked credential whose scope covers the `AgentSkill` it invokes, without disclosing its identity, its credential, or any scope bit beyond that skill. The issuer is hidden only among the issuers that share the accepted anchor; an anchor used by one issuer identifies it. Presentations by one holder to one verifier are unlinkable across sessions and non-replayable within one.
 
 Carriage uses only existing structures — an `AgentExtension`, the `A2A-Extensions` header and its echo, profile fields in `Message` and `Task` `metadata` keyed by the extension URI, and the proof in a `data` `Part` — so the profile defines no RPC method, message type, `TaskState`, or enum value. Its privacy properties are conditional: they hold against a verifier that sees only the presentation, where the candidate population is adequate (§11), the channel is confidential, and the rest of the request does not identify the caller.
 
@@ -172,7 +172,7 @@ A conforming profile MUST specify: its identifiers; the credential commitment, m
 | Parameters | BN254, Poseidon, depth 20, `maxSkills` 64 | BLS12-381, SHA-256 |
 | Setup | per-circuit trusted | transparent |
 | Proof | 128 bytes | larger, grows with undisclosed messages |
-| Cost | 5,837 R1CS; current sample ~428 ms prove, ~7.2 ms verify | ~1–2 ms prove |
+| Cost | 5,837 R1CS; ~200 ms prove, ~6 ms verify, once warm | ~1–2 ms prove |
 | Issuer hiding | within an anchor | not in v1 |
 
 - A Groth16 deployment MUST run or adopt a multi-contributor phase-2 ceremony per circuit, publish an independently verifiable transcript, and MUST NOT run production on a single-contributor ceremony, including the reference implementation's. A transcript records contributions, not the destruction of a contributor's randomness, and a party retaining it can mint credentials undetectably.
@@ -213,7 +213,7 @@ Every normative statement above is written so one test exercises it. These five 
 4. **No issuer contact per presentation (§9).** An unknown root and `kid` produce zero outbound issuer requests.
 5. **Holder-generated secret (§9).** The issuer receives only the leaf commitment.
 
-**Open.** This profile has not been deployed, so no candidate-set size has been measured; whether populations reach even 50 holders per `(anchor, skill, epoch)` tuple is unknown, and if they do not, unlinkability-only mode is the honest configuration. The proof is fixed at 128 bytes in the order `A ‖ B ‖ C`, but the flag-bit convention is not pinned and differs between libraries; the reference implementation currently emits the toolchain's 726-byte JSON proof object. The revised circuit has 5,837 constraints, including the request-binding hash; its checked-in setup script performs a single-contributor development ceremony that MUST NOT be used for production. Parameter defaults come from analogy, not operational data. Cross-organizational trust sets, an epoch-scoped rate-limit nullifier, IANA registrations, the gRPC activation key, and the governance path — hence the extension URI — are in OPEN-ISSUES.md.
+**Open.** This profile has not been deployed, so no candidate-set size has been measured; whether populations reach even 50 holders per `(anchor, skill, epoch)` tuple is unknown, and if they do not, unlinkability-only mode is the honest configuration. The proof is fixed at 128 bytes in the order `A ‖ B ‖ C`, but the flag-bit convention is not pinned and differs between libraries; the reference implementation currently emits the toolchain's JSON proof object, about 725 bytes. The revised circuit has 5,837 constraints, including the request-binding hash; its checked-in setup script performs a single-contributor development ceremony that MUST NOT be used for production. Parameter defaults come from analogy, not operational data. Cross-organizational trust sets, an epoch-scoped rate-limit nullifier, IANA registrations, the gRPC activation key, and the governance path — hence the extension URI — are also open.
 
 ## 14. References
 

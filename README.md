@@ -5,7 +5,9 @@ zk-A2A is an experimental authorization profile for the
 
 It lets a client agent prove that it holds a valid, unrevoked credential whose
 scope covers the A2A skill it wants to invoke, without revealing the agent's
-identity, credential, issuer, or unrelated authorization scopes.
+identity, its credential, or its other authorization scopes. The issuer is
+hidden only when several issuers share the accepted Merkle root. A root used by
+one issuer identifies that issuer.
 
 The intended use is early-stage discovery and quoting between organizations:
 anonymous while evaluating providers, identified when a transaction begins.
@@ -45,9 +47,9 @@ On an Apple M4 Pro laptop (Node.js 22, snarkjs 0.7.3, Groth16 on BN254), Decembe
 | | |
 |---|---|
 | Circuit size | 5,837 constraints |
-| Proof generation | about 360–380 ms |
-| Proof verification | about 6–7 ms |
-| Proof size | about 720 bytes as JSON |
+| Proof generation | about 200 ms once warm, 360–390 ms for the first proof in a new process |
+| Proof verification | about 6 ms once warm, about 7 ms the first time |
+| Proof size | about 725 bytes as JSON |
 | Tests | 17 of 17 pass |
 
 The tests include the cases that must fail: a skill the credential does not
