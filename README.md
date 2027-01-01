@@ -1,7 +1,7 @@
 # zk-A2A
 
 zk-A2A is an experimental authorization profile for the
-[Agent2Agent (A2A) protocol](https://github.com/a2aproject/A2A), developed at Fides Innova.
+[Agent2Agent (A2A) protocol](https://github.com/a2aproject/A2A), developed at Fides Trust · Solutions and Products.
 
 It lets a client agent prove that it holds a valid, unrevoked credential whose
 scope covers the A2A skill it wants to invoke, without revealing the agent's
