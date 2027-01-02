@@ -1,9 +1,14 @@
 # zk-A2A
 
-zk-A2A is an experimental authorization profile for the
-[Agent2Agent (A2A) protocol](https://github.com/a2aproject/A2A), developed at Fides Trust · Solutions and Products.
+zk-A2A is an open-source zero-knowledge security extension for the
+[Agent2Agent (A2A) protocol](https://github.com/a2aproject/A2A), the open
+protocol that lets AI agents from different companies work together. Google
+created A2A, and the Linux Foundation now hosts it. zk-A2A is maintained by
+Fides Trust · Solutions and Products.
 
-It lets a client agent prove that it holds a valid, unrevoked credential whose
+When agents from different companies work together, each one needs to check
+what the other is allowed to do. zk-A2A works as an authorization profile for
+A2A. It lets a client agent prove that it holds a valid, unrevoked credential whose
 scope covers the A2A skill it wants to invoke, without revealing the agent's
 identity, its credential, or its other authorization scopes. The issuer is
 hidden only when several issuers share the accepted Merkle root. A root used by
